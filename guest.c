@@ -1,0 +1,69 @@
+#include <emulibc.h>
+#include <waterbox_slots.h>
+#include <gl-bridge.h>
+#include "core.h"
+#include "gfx/gfx_gl.h"
+#include "hle/dsound.h"
+#include "jvs.h"
+#include "table.c"
+#include <string.h>
+static const X2GameTables game={x2_func_table,x2_func_count,x2_import_table,x2_import_count,&x2_image,x2_tls_callbacks,"goketsuji"};
+int mount_zip(const char *);
+static bool gpu;
+static int w=640,h=480;
+static uint32_t pixels[1920*1080];
+static int16_t audio[1600];
+static bool keys[27];
+static const char *error="Missing ZIP";
+ECL_EXPORT const char *GetLoadError(void){return error;}
+ECL_EXPORT void SetGpuBridge(uint64_t addr){gpu=chimera_gl_install((chimera_gl_bridge_fn)addr);}
+static GLADapiproc proc(const char *name){return (GLADapiproc)chimera_gl_lookup(name);}
+ECL_EXPORT int Init(void){
+    char path[1024]="rom";
+    if(wbx_slot_count("game") && !wbx_slot_name("game",0,path,sizeof path))return 0;
+    error="Expected Gouketsuji NESiCAxLive ZIP with game.exe and data/";
+    if(!mount_zip(path))return 0;
+    error="Enable the Chimera OpenGL bridge";
+    if(!gpu || !gladLoadGL(proc))return 0;
+    gfx_gl_init(1280,720);
+    gfx_set_external_clock(true);
+    x2_boot(&game,".");
+    if(RD32(0x839560)==0x40000000u && RD32(0x839564)==0x416de1bdu &&
+       RD32(0x839568)==0x40000000u && RD32(0x83956c)==0x416bf975u){
+        for(int i=0;i<16;i+=4) WR32(0x839560+i,0);
+    }
+    error="";
+    return 1;
+}
+ECL_EXPORT void SetButton(int i,int down){if((unsigned)i<27)keys[i]=down;}
+static u16 player(int base){
+    u16 value=0;
+    for(int i=0;i<12;i++)if(keys[base+i])value|=0x8000>>i;
+    return value;
+}
+ECL_EXPORT void FrameAdvance(uint64_t frame){
+    jvs_set_inputs(keys[26]?JVS_SYS_TEST:0,player(0),player(13),keys[12],keys[25]);
+    gfx_clock_release(0);
+    GLuint tex=0;
+    u32 width=0,height=0;
+    if(gfx_gl_run_frames(16,&tex,&width,&height) && tex && width && height && width<=1920 && height<=1080){
+        GLint prior;
+        GLuint fb;
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&prior);
+        glGenFramebuffers(1,&fb);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,fb);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
+        glReadPixels(0,0,width,height,GL_BGRA,GL_UNSIGNED_BYTE,pixels);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,prior);
+        glDeleteFramebuffers(1,&fb);
+        w=width;h=height;
+    }
+    float mix[1600]={0};
+    x2_dsound_mix(mix,800,48000);
+    for(int i=0;i<1600;i++)audio[i]=mix[i]>1?32767:mix[i]<-1?-32768:(int16_t)(mix[i]*32767);
+}
+ECL_EXPORT uint32_t *GetVideoBgra(void){return pixels;}
+ECL_EXPORT int GetVideoWidth(void){return w;}
+ECL_EXPORT int GetVideoHeight(void){return h;}
+ECL_EXPORT int16_t *GetAudio(void){return audio;}
+ECL_EXPORT int GetAudioSampleCount(void){return 800;}

@@ -1,0 +1,61 @@
+name: miniBox x86_64
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ToolAssisted-run/chimera-common-minibox
+          ref: d675069680e060c1307453bc2833b99f3006594e
+          path: kit
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: PabloVSouza/typex2-recomp
+          ref: 06fed66a10ea0cccf9602da6be1bd73fdb5e0902
+          path: upstream
+
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y meson ninja-build
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: kit/build/cpp
+          key: minibox-ubuntu24-d6750696-v1
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          meson setup kit/build/cpp kit -Dguest_cpp=true
+          ninja -C kit/build/cpp > build.log || { tail -100 build.log; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          repository: madler/zlib
+          ref: v1.3.1
+          path: zlib
+          persist-credentials: false
+      - run: pip install glad2==2.0.8
+      - uses: actions/cache/restore@v4
+        id: gen
+        with:
+          path: build/gen
+          key: goketsuji-v1-${{ hashFiles('gen/*') }}
+      - name: Build the recompiled game and OpenGL bridge
+        run: bash build.sh
+      - uses: actions/cache/save@v4
+        if: always() && steps.gen.outputs.cache-hit != 'true'
+        with:
+          path: build/gen
+          key: goketsuji-v1-${{ hashFiles('gen/*') }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: typex2-recomp-goketsuj-x86_64
+          path: build/typex2-recomp-goketsuj.chimeraCore
+          if-no-files-found: error
+
+

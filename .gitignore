@@ -1,0 +1,7 @@
+build/
+kit/
+upstream/
+zlib/
+*.zip
+*.exe
+*.dll
