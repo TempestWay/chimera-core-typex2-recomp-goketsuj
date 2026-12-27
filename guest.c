@@ -67,3 +67,8 @@ ECL_EXPORT int GetVideoWidth(void){return w;}
 ECL_EXPORT int GetVideoHeight(void){return h;}
 ECL_EXPORT int16_t *GetAudio(void){return audio;}
 ECL_EXPORT int GetAudioSampleCount(void){return 800;}
+ECL_EXPORT int GetMemoryDomainCount(void){return 1;}
+ECL_EXPORT const char *GetMemoryDomainName(int i){return i==0?"Game image":NULL;}
+ECL_EXPORT uint8_t *GetMemoryDomainPtr(int i){return i==0?X2P(x2_image.base):NULL;}
+ECL_EXPORT int64_t GetMemoryDomainSize(int i){return i==0?x2_image.size:0;}
+ECL_EXPORT int GetMemoryDomainWritable(int i){return 0;}
