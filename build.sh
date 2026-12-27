@@ -21,6 +21,16 @@ sed -i '/^static void run_frame(Frame \*f) {/i#include "restore.h"
  /const void \*p = f->data + off + 8;/a\        remember(type,p,size-8);
  s/^    up_budget_ns = .*/    up_budget_ns = 0;/' "$s/gfx/gfx_gl.c"
 sed -i '/^void gfx_gl_draw_release(void) {/a\    draw_inited = false; ring_pos[0] = ring_pos[1] = 0;' "$s/gfx/gfx_gl_draw.c"
+# Load a Japanese font from the package instead of probing host paths.
+(cd build && (apt-get download fonts-ipafont-gothic || (sudo apt-get update -qq && apt-get download fonts-ipafont-gothic)) && dpkg-deb -x fonts-ipafont-gothic*.deb ipa &&
+ cp "$(find ipa -name ipag.ttf -print -quit)" ipag.ttf &&
+ ld -r -b binary ipag.ttf -o ipag.o)
+sed -i '/^static bool load_face(/,/^    int n = stbtt_GetNumberOfFonts/ {
+ /^static bool load_face(/b
+ /^    int n = stbtt_GetNumberOfFonts/!d
+ i\    extern unsigned char _binary_ipag_ttf_start[]; void *p = _binary_ipag_ttf_start; path = "IPA Gothic";
+}
+ /^    if (best < 0) {/,/^    }/c\    if (best < 0) return false;' "$s/font_stb.c"
 flags=(-O2 -ffunction-sections -fdata-sections -ffp-contract=off -specs "$sr/lib/musl-gcc.specs"
   -fvisibility=hidden -mcmodel=large -fcf-protection=none -fno-stack-protector
   -mstack-protector-guard=global -fno-pic -fno-pie -DCHIMERA_GUEST

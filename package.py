@@ -31,6 +31,7 @@ with zipfile.ZipFile('build/'+name+'.chimeraCore','w') as out:
     for path,data in files.items():
         add(path,json.dumps(data,indent=2))
     add('core.wbx',Path('build/core.wbx').read_bytes())
+    add('ipa/copyright',Path('build/ipa/usr/share/doc/fonts-ipafont-gothic/copyright').read_bytes())
     for directory in ('upstream','kit','zlib'):
         for pattern in ('LICENSE*','NOTICE*','THIRD-PARTY*'):
             for file in Path(directory).glob(pattern):
