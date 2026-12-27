@@ -8,9 +8,12 @@ rt=upstream/runtime
 s=$rt/src
 glad --quiet --reproducible --api gl:core=4.6 --out-path build/gl c
 grep -ohE 'gl[A-Z][A-Za-z0-9_]+' "$s"/gfx/gfx_gl*.c guest.c | sort -u | grep -Fx -f kit/source/gl/gl-entry-points.txt > build/gl.list
+echo glGetString >> build/gl.list
+sort -u -o build/gl.list build/gl.list
 python3 kit/source/gl/gen-gl-bridge.py build/gl/include/glad/gl.h kit/source/gl/gl-entry-points.txt build --only build/gl.list
 sed -i 's@<GL/gl.h>@<glad/gl.h>@; /<GL\/glext.h>/d' "$s/gfx/gl.h"
 sed -i '/#include <execinfo.h>/d; /\/\* Faults inside/,/^X2Thread \*x2_boot/{ /^X2Thread \*x2_boot/!d; }; /AddVectoredExceptionHandler/,/^#endif/{ /^#endif/!d; }' "$s/boot.c"
+sed -i 's/^#ifdef _WIN32 .*no sampling profiler.*/#if 1/' "$s/prof.c"
 flags=(-O2 -ffunction-sections -fdata-sections -ffp-contract=off -specs "$sr/lib/musl-gcc.specs"
   -fvisibility=hidden -mcmodel=large -fcf-protection=none -fno-stack-protector
   -mstack-protector-guard=global -fno-pic -fno-pie -DCHIMERA_GUEST
@@ -24,10 +27,11 @@ compile() {
 }
 sources=$(sed -n '/add_library(x2rt_common OBJECT/,/hlsl_glsl.c)/p' "$rt/CMakeLists.txt" | grep -oE 'src/[a-z0-9_/]+\.c' | grep -vE 'font_coretext|video_ffmpeg' | sed "s@^@upstream/runtime/@")
 mkdir -p build/gen
+jobs=()
 for file in gen/funcs_*.c; do
   obj=build/gen/$(basename "$file").o
   if [[ ! -s "$obj" ]]; then
-    gcc "${flags[@]}" -O1 -c "$file" -o "$obj" &
+    (gcc "${flags[@]}" -O1 -c "$file" -o "$obj.tmp" && mv "$obj.tmp" "$obj") &
     jobs+=("$!")
     if (( ${#jobs[@]} == 4 )); then
       for job in "${jobs[@]}"; do wait "$job"; done
@@ -36,12 +40,11 @@ for file in gen/funcs_*.c; do
   fi
 done
 for job in "${jobs[@]}"; do wait "$job"; done
-for file in $sources zlib/{adler32,compress,crc32,deflate,inflate,inftrees,inffast,trees,uncompr,zutil}.c build/gl/src/gl.c build/gl-bridge-guest.cpp guest.c; do
+for file in $sources zlib/{adler32,compress,crc32,deflate,inflate,inftrees,inffast,trees,uncompr,zutil}.c build/gl/src/gl.c build/gl-bridge-guest.cpp guest.c zip.c; do
   compile "$file" || touch build/failed
 done
 test ! -f build/failed
 python3 kit/source/guest/wbx-tp-rewrite.py -- g++ "${cxx[@]}" build/*.o build/gen/*.o \
-  -static -no-pie -Wl,--gc-sections,--eh-frame-hdr,-O2,--no-relax,-z,stack-size=8388608 \
-  -T kit/source/guest/linkscript.T "$mb/source/guest/"{cxxglue,emulibc}.c.o -L"$sr/lib" -lstdc++ -lgcc -lgcc_eh -lc -o build/core.wbx
+  -static -no-pie -Wl,--gc-sections,--gc-keep-exported,--eh-frame-hdr,-O2,--no-relax,-z,stack-size=8388608 \
+  -Wl,-u,pthread_once,-u,pthread_cond_wait,-u,pthread_cond_broadcast,-u,pthread_key_create -Wl,--wrap={fopen,open,close,read,pread,lseek,fstat,stat,access} -T kit/source/guest/linkscript.T "$mb/source/guest/"{cxxglue,emulibc}.c.o -L"$sr/lib" -lstdc++ -lgcc -lgcc_eh -lc -o build/core.wbx
 python3 package.py
-
