@@ -159,9 +159,29 @@ int __real_fstat(int,struct stat*);
 int __wrap_fstat(int fd,struct stat *st){
     Stream *s=handle(fd);return s?info(st,s->size):__real_fstat(fd,st);
 }
-int __real_stat(const char*,struct stat*);
-int __wrap_stat(const char *path,struct stat *st){
-    Entry *e=find(path);return e?info(st,e->size):__real_stat(path,st);
+static int directory(const char *path){
+    while(!strncmp(path,"./",2))path+=2;
+    if(!*path||!strcmp(path,"."))return 1;
+    size_t n=strlen(path);
+    while(n&&path[n-1]=='/')n--;
+    if(n>=sizeof files[0].name)return 0;
+    for(int i=0;i<count;i++)
+        if(!strncasecmp(files[i].name,path,n)&&files[i].name[n]=='/')return 1;
+    return 0;
 }
-int __real_access(const char*,int);
-int __wrap_access(const char *path,int mode){return find(path)?0:__real_access(path,mode);}
+int __wrap_stat(const char *path,struct stat *st){
+    Entry *e=find(path);
+    if(e)return info(st,e->size);
+    if(directory(path)){*st=(struct stat){.st_mode=S_IFDIR|0555,.st_nlink=2};return 0;}
+    errno=ENOENT;return -1;
+}
+int __wrap_access(const char *path,int mode){
+    struct stat st;
+    if(mode&W_OK){errno=EROFS;return -1;}
+    return __wrap_stat(path,&st);
+}
+int __wrap_mkdir(const char *path,mode_t mode){errno=directory(path)?EEXIST:EROFS;return -1;}
+int __wrap_unlink(const char *path){errno=EROFS;return -1;}
+int __wrap_rename(const char *a,const char *b){errno=EROFS;return -1;}
+#include <sys/statvfs.h>
+int __wrap_statvfs(const char *path,struct statvfs *v){errno=ENOSYS;return -1;}
