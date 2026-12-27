@@ -16,6 +16,11 @@ sed -i '/#include <execinfo.h>/d; /\/\* Faults inside/,/^X2Thread \*x2_boot/{ /^
 sed -i 's/^#ifdef _WIN32 .*no sampling profiler.*/#if 1/' "$s/prof.c"
 sed -i 's/__linux__/X2_HOST_LINUX/g' "$s/thread.c"
 sed -i '/^void x2_gil_yield(void) {/a\    if (!x2_gil_on) sched_yield();' "$s/dispatch.c"
+cp restore.h "$s/gfx/"
+sed -i '/^static void run_frame(Frame \*f) {/i#include "restore.h"
+ /const void \*p = f->data + off + 8;/a\        remember(type,p,size-8);
+ s/^    up_budget_ns = .*/    up_budget_ns = 0;/' "$s/gfx/gfx_gl.c"
+sed -i '/^void gfx_gl_draw_release(void) {/a\    draw_inited = false; ring_pos[0] = ring_pos[1] = 0;' "$s/gfx/gfx_gl_draw.c"
 flags=(-O2 -ffunction-sections -fdata-sections -ffp-contract=off -specs "$sr/lib/musl-gcc.specs"
   -fvisibility=hidden -mcmodel=large -fcf-protection=none -fno-stack-protector
   -mstack-protector-guard=global -fno-pic -fno-pie -DCHIMERA_GUEST

@@ -12,6 +12,8 @@ static const X2GameTables game={x2_func_table,x2_func_count,x2_import_table,x2_i
 ECL_EXPORT const uint32_t __wbx_machine_spec=3;
 int mount_zip(const char *);
 static bool gpu;
+static uint64_t context;
+void restore_gpu(void);
 static int w=640,h=480;
 static uint32_t pixels[1920*1080];
 static int16_t audio[1600];
@@ -28,6 +30,7 @@ ECL_EXPORT int Init(void){
     error="Enable the Chimera OpenGL bridge";
     if(!gpu || !gladLoadGL(proc))return 0;
     gfx_gl_init(1280,720);
+    context=chimera_gl_context_id();
     gfx_set_external_clock(true);
     x2_boot(&game,".");
     if(RD32(0x839560)==0x40000000u && RD32(0x839564)==0x416de1bdu &&
@@ -45,10 +48,18 @@ static u16 player(int base){
 }
 ECL_EXPORT void FrameAdvance(uint64_t frame){
     jvs_set_inputs(keys[26]?JVS_SYS_TEST:0,player(0),player(13),keys[12],keys[25]);
+    if(context!=chimera_gl_context_id()){
+        restore_gpu();
+        context=chimera_gl_context_id();
+    }
     gfx_clock_release(0);
     GLuint tex=0;
     u32 width=0,height=0;
-    if(gfx_gl_run_frames(16,&tex,&width,&height) && tex && width && height && width<=1920 && height<=1080){
+    // A timeout is not a new video frame. Allow virtual sleeps during loads.
+    bool ready=false;
+    for(int i=0;i<256&&!ready;i++)
+        ready=gfx_gl_run_frames(16,&tex,&width,&height);
+    if(ready && tex && width && height && width<=1920 && height<=1080){
         GLint prior;
         GLuint fb;
         glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&prior);
