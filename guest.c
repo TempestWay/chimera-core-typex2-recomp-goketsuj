@@ -8,6 +8,8 @@
 #include "table.c"
 #include <string.h>
 static const X2GameTables game={x2_func_table,x2_func_count,x2_import_table,x2_import_count,&x2_image,x2_tls_callbacks,"goketsuji"};
+// miniBox v3 advances virtual time on sleep, timed waits and clock reads.
+ECL_EXPORT const uint32_t __wbx_machine_spec=3;
 int mount_zip(const char *);
 static bool gpu;
 static int w=640,h=480;

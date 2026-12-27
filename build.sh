@@ -15,6 +15,7 @@ sed -i 's@<GL/gl.h>@<glad/gl.h>@; /<GL\/glext.h>/d' "$s/gfx/gl.h"
 sed -i '/#include <execinfo.h>/d; /\/\* Faults inside/,/^X2Thread \*x2_boot/{ /^X2Thread \*x2_boot/!d; }; /AddVectoredExceptionHandler/,/^#endif/{ /^#endif/!d; }' "$s/boot.c"
 sed -i 's/^#ifdef _WIN32 .*no sampling profiler.*/#if 1/' "$s/prof.c"
 sed -i 's/__linux__/X2_HOST_LINUX/g' "$s/thread.c"
+sed -i '/^void x2_gil_yield(void) {/a\    if (!x2_gil_on) sched_yield();' "$s/dispatch.c"
 flags=(-O2 -ffunction-sections -fdata-sections -ffp-contract=off -specs "$sr/lib/musl-gcc.specs"
   -fvisibility=hidden -mcmodel=large -fcf-protection=none -fno-stack-protector
   -mstack-protector-guard=global -fno-pic -fno-pie -DCHIMERA_GUEST
