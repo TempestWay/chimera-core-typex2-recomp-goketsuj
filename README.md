@@ -1,4 +1,4 @@
-**ArcadeDuck para o Chimera**
+**Type X Recomp para o Chimera**
 
 Core experimental do [Type X Recomp](https://github.com/PabloVSouza/typex2-recomp) **v0.10.7** para o [Chimera](https://github.com/ToolAssisted-run/chimera)\
 Não ofereço suporte nem me responsabilizo pelo uso do código.
