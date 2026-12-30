@@ -7,11 +7,11 @@
 #include "jvs.h"
 #include "funcs.h"
 // The NESiCA test menu normally hands control back to the cabinet launcher.
-// Resume the same startup task the game uses on its own reset instead.
+// Resume the arcade path from f_004beb90, skipping the developer menu.
 static void test_return(X2Cpu *cpu){
     x2_log("Test mode: returning to startup");
     WR8(0x10a9e97eu,0); // Test latch set by f_00479fa0
-    f_00491790(cpu);
+    f_004beb70(cpu);
 }
 #define f_004be4e0 test_return
 #include "table.c"
