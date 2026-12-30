@@ -11,6 +11,11 @@
 static void test_return(X2Cpu *cpu){
     x2_log("Test mode: returning to startup");
     WR8(0x10a9e97eu,0); // Test latch set by f_00479fa0
+    // The menu disposes the input task. Register Test again as in
+    // f_004beb90. The arcade callback f_004beaf0 ignores its parameter.
+    if(!RD32(0x10a9e9a4u))x2_guest_call(cpu,0x47a040u,0);
+    cpu->ecx=0;
+    x2_guest_call(cpu,0x479fc0u,0);
     f_004beb70(cpu);
 }
 #define f_004be4e0 test_return
