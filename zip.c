@@ -14,6 +14,25 @@ typedef uint32_t U;
 typedef unsigned char B;
 typedef struct {char name[128]; U offset, packed, size, crc, method;} Entry;
 typedef struct {B *data; off_t pos, size;} Stream;
+// The arcade board stores its settings on D:. Keep these files entirely
+// in miniBox so both Movie replay and state restore see the same cabinet.
+enum { SAVE_COUNT=64, SAVE_LIMIT=65536 };
+typedef struct { char path[192]; B bytes[SAVE_LIMIT]; U length; } Save;
+static Save saves[SAVE_COUNT];
+static Save *cabinet(const char *path,int create){
+    while(!strncmp(path,"./",2))path+=2;
+    if(strncasecmp(path,"drive_d/save/",13)||strlen(path)>=sizeof saves[0].path||strstr(path,".."))return NULL;
+    for(int i=0;i<SAVE_COUNT;i++){
+        if(!strcasecmp(saves[i].path,path))return &saves[i];
+        if(!*saves[i].path){
+            if(!create)return NULL;
+            strcpy(saves[i].path,path);
+            return &saves[i];
+        }
+    }
+    return NULL;
+}
+static Save *opened[256];
 static Entry files[4096];
 static int count;
 static Stream handles[256];
@@ -126,7 +145,18 @@ static Stream *handle(int fd){
 int __real_open(const char*,int,...);
 int __wrap_open(const char *path,int flags,...){
     Entry *e=find(path);
-    if(!e && strstr(path,"drive_"))fprintf(stderr,"[cabinet] %s flags %x\n",path,flags);
+    Save *file=cabinet(path,0);
+    if(file && (flags&O_CREAT) && (flags&O_EXCL)){errno=EEXIST;return -1;}
+    if(!file && (flags&O_CREAT))file=cabinet(path,1);
+    if(file){
+        for(int i=0;i<256;i++)if(!handles[i].data){
+            if(flags&O_TRUNC)file->length=0;
+            opened[i]=file;
+            handles[i]=(Stream){file->bytes,(flags&O_APPEND)?file->length:0,file->length};
+            return 10000+i;
+        }
+        errno=EMFILE;return -1;
+    }
     if(!e)return __real_open(path,flags,0644);
     for(int i=0;i<256;i++)if(!handles[i].data){
         Stream s;
@@ -139,7 +169,29 @@ int __wrap_open(const char *path,int flags,...){
 int __real_close(int);
 int __wrap_close(int fd){
     Stream *s=handle(fd);if(!s)return __real_close(fd);
-    free(s->data);*s=(Stream){0};return 0;
+    if(opened[fd-10000])opened[fd-10000]=NULL;
+    else free(s->data);
+    *s=(Stream){0};return 0;
+}
+ssize_t __real_write(int,const void*,size_t);
+ssize_t __real_pwrite(int,const void*,size_t,off_t);
+ssize_t __wrap_pwrite(int fd,const void *p,size_t n,off_t pos){
+    if(!handle(fd))return __real_pwrite(fd,p,n,pos);
+    Save *file=opened[fd-10000];
+    if(!file){errno=EROFS;return -1;}
+    if(pos<0||pos>SAVE_LIMIT||n>SAVE_LIMIT-pos){errno=ENOSPC;return -1;}
+    if(pos>file->length)memset(file->bytes+file->length,0,pos-file->length);
+    memcpy(file->bytes+pos,p,n);
+    if(pos+n>file->length)file->length=pos+n;
+    for(int i=0;i<256;i++)if(opened[i]==file)handles[i].size=file->length;
+    return n;
+}
+ssize_t __wrap_write(int fd,const void *p,size_t n){
+    Stream *s=handle(fd);
+    if(!s)return __real_write(fd,p,n);
+    ssize_t w=__wrap_pwrite(fd,p,n,s->pos);
+    if(w>0)s->pos+=w;
+    return w;
 }
 ssize_t __real_read(int,void*,size_t);
 ssize_t __wrap_read(int fd,void *p,size_t n){
@@ -166,18 +218,22 @@ static int directory(const char *path){
     size_t n=strlen(path);
     while(n&&path[n-1]=='/')n--;
     if(n>=sizeof files[0].name)return 0;
+    if(!strcasecmp(path,"drive_d")||!strcasecmp(path,"drive_d/save")||
+        (!strncasecmp(path,"drive_d/save/",13)&&!strchr(path+13,'.')))return 1;
     for(int i=0;i<count;i++)
         if(!strncasecmp(files[i].name,path,n)&&files[i].name[n]=='/')return 1;
     return 0;
 }
 int __wrap_stat(const char *path,struct stat *st){
     Entry *e=find(path);
+    Save *file=cabinet(path,0);if(file)return info(st,file->length);
     if(e)return info(st,e->size);
     if(directory(path)){*st=(struct stat){.st_mode=S_IFDIR|0555,.st_nlink=2};return 0;}
     errno=ENOENT;return -1;
 }
 int __wrap_access(const char *path,int mode){
     struct stat st;
+    if(cabinet(path,0))return 0;
     if(mode&W_OK){errno=EROFS;return -1;}
     return __wrap_stat(path,&st);
 }

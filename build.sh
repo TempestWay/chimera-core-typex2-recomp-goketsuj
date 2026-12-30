@@ -67,5 +67,5 @@ wait
 test ! -f build/failed
 python3 kit/source/guest/wbx-tp-rewrite.py -- g++ "${cxx[@]}" build/*.o build/gen/*.o \
   -static -no-pie -Wl,--gc-sections,--gc-keep-exported,--eh-frame-hdr,-O2,--no-relax,-z,stack-size=8388608 \
-  -Wl,-u,pthread_once,-u,pthread_cond_wait,-u,pthread_cond_broadcast,-u,pthread_key_create -Wl,--wrap={fopen,open,close,read,pread,lseek,fstat,stat,access,mkdir,unlink,rename,statvfs} -T kit/source/guest/linkscript.T "$mb/source/guest/"{cxxglue,emulibc}.c.o -L"$sr/lib" -lstdc++ -lgcc -lgcc_eh -lc -o build/core.wbx
+  -Wl,-u,pthread_once,-u,pthread_cond_wait,-u,pthread_cond_broadcast,-u,pthread_key_create -Wl,--wrap={fopen,open,close,read,pread,write,pwrite,lseek,fstat,stat,access,mkdir,unlink,rename,statvfs} -T kit/source/guest/linkscript.T "$mb/source/guest/"{cxxglue,emulibc}.c.o -L"$sr/lib" -lstdc++ -lgcc -lgcc_eh -lc -o build/core.wbx
 python3 package.py
