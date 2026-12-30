@@ -5,7 +5,16 @@
 #include "gfx/gfx_gl.h"
 #include "hle/dsound.h"
 #include "jvs.h"
+#include "funcs.h"
+// The NESiCA test menu normally hands control back to the cabinet launcher.
+// Resume the same startup task the game uses on its own reset instead.
+static void test_return(X2Cpu *cpu){
+    x2_log("Test mode: returning to startup");
+    f_00491790(cpu);
+}
+#define f_004908f0 test_return
 #include "table.c"
+#undef f_004908f0
 #include <string.h>
 static const X2GameTables game={x2_func_table,x2_func_count,x2_import_table,x2_import_count,&x2_image,x2_tls_callbacks,"goketsuji"};
 // miniBox v3 advances virtual time on sleep, timed waits and clock reads.

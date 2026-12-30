@@ -126,6 +126,7 @@ static Stream *handle(int fd){
 int __real_open(const char*,int,...);
 int __wrap_open(const char *path,int flags,...){
     Entry *e=find(path);
+    if(!e && strstr(path,"drive_"))fprintf(stderr,"[cabinet] %s flags %x\n",path,flags);
     if(!e)return __real_open(path,flags,0644);
     for(int i=0;i<256;i++)if(!handles[i].data){
         Stream s;
